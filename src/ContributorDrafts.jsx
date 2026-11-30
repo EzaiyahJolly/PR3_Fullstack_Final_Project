@@ -145,8 +145,7 @@ export default function ContributorDrafts({ userId }) {
 
 
   return (
-    <section aria-labelledby="contributor-drafts">
-      <h2 id="contributor-drafts">Contributor workspace</h2>
+    <section className="editor-page" aria-label="Article drafts">
       <button type="button" disabled={busy} onClick={() => openDraft(emptyDraft)}>New article</button>
 
       <p>
@@ -181,53 +180,57 @@ export default function ContributorDrafts({ userId }) {
       {submitted && <p>{editor.review_decision === 'approved'
         ? <a href={`?${new URLSearchParams({ article: editor.slug })}`}>Approved and published</a>
         : editor.review_decision === 'declined' ? 'Declined' : 'Submitted for review.'}</p>}
-      <form onSubmit={saveDraft}>
-        <fieldset disabled={busy || submitted || !drafts}>
-          <p>
-            <label htmlFor="draft-title">Title</label><br />
-            <input id="draft-title" maxLength={200} value={editor.title}
-              onChange={(event) => updateField('title', event.target.value)} />
-          </p>
-          <p>
-            <label htmlFor="draft-slug">Slug (lowercase words separated by hyphens)</label><br />
-            <input id="draft-slug" maxLength={120} value={editor.slug} readOnly={Boolean(editor.target_slug)}
-              onChange={(event) => updateField('slug', event.target.value)} />
-          </p>
-          <p>
-            <label htmlFor="draft-description">Description (Markdown)</label><br />
-            <textarea id="draft-description" rows={5} maxLength={20000} value={editor.description_markdown}
-              onChange={(event) => updateField('description_markdown', event.target.value)} />
-          </p>
-          <p>
-            <label htmlFor="draft-example">Example (Markdown)</label><br />
-            <textarea id="draft-example" rows={5} maxLength={20000} value={editor.example_markdown}
-              onChange={(event) => updateField('example_markdown', event.target.value)} />
-          </p>
-          <p>
-            <label htmlFor="draft-additional">Additional Markdown (optional)</label><br />
-            <textarea id="draft-additional" rows={8} maxLength={100000} value={editor.additional_markdown}
-              onChange={(event) => updateField('additional_markdown', event.target.value)} />
-          </p>
-          <p>
-            <label htmlFor="draft-link">Link to a wiki article</label>{' '}
-            <select id="draft-link" value={linkSlug} onChange={(event) => setLinkSlug(event.target.value)}>
-              <option value="">Choose an article</option>
-              {articles.map(({ slug, revision }) => <option key={slug} value={slug}>{revision.title}</option>)}
-            </select>{' '}
-            <button type="button" disabled={!linkSlug} onClick={insertArticleLink}>Insert link into additional Markdown</button>
-          </p>
-          <button type="submit" value="save">Save private draft</button>{' '}
-          <button type="submit" value="submit" disabled={!canSubmit}>Submit for review</button>
-          {!canSubmit && <p>Add a title, slug, description, and example to submit.</p>}
-        </fieldset>
-      </form>
-      {message && <p role="status">{message}</p>}
-      {error && <p role="alert">{error}</p>}
-      <section aria-labelledby="draft-preview">
-        <h3 id="draft-preview">Markdown preview</h3>
-        {editor.title && <h4>{editor.title}</h4>}
-        <DraftMarkdown draft={editor} />
-      </section>
+      <div className="editor-layout">
+        <div>
+          <form onSubmit={saveDraft}>
+            <fieldset disabled={busy || submitted || !drafts}>
+              <p>
+                <label htmlFor="draft-title">Title</label><br />
+                <input id="draft-title" maxLength={200} value={editor.title}
+                  onChange={(event) => updateField('title', event.target.value)} />
+              </p>
+              <p>
+                <label htmlFor="draft-slug">Slug (lowercase words separated by hyphens)</label><br />
+                <input id="draft-slug" maxLength={120} value={editor.slug} readOnly={Boolean(editor.target_slug)}
+                  onChange={(event) => updateField('slug', event.target.value)} />
+              </p>
+              <p>
+                <label htmlFor="draft-description">Description (Markdown)</label><br />
+                <textarea id="draft-description" rows={5} maxLength={20000} value={editor.description_markdown}
+                  onChange={(event) => updateField('description_markdown', event.target.value)} />
+              </p>
+              <p>
+                <label htmlFor="draft-example">Example (Markdown)</label><br />
+                <textarea id="draft-example" rows={5} maxLength={20000} value={editor.example_markdown}
+                  onChange={(event) => updateField('example_markdown', event.target.value)} />
+              </p>
+              <p>
+                <label htmlFor="draft-additional">Additional Markdown (optional)</label><br />
+                <textarea id="draft-additional" rows={8} maxLength={100000} value={editor.additional_markdown}
+                  onChange={(event) => updateField('additional_markdown', event.target.value)} />
+              </p>
+              <p>
+                <label htmlFor="draft-link">Link to a wiki article</label>{' '}
+                <select id="draft-link" value={linkSlug} onChange={(event) => setLinkSlug(event.target.value)}>
+                  <option value="">Choose an article</option>
+                  {articles.map(({ slug, revision }) => <option key={slug} value={slug}>{revision.title}</option>)}
+                </select>{' '}
+                <button type="button" disabled={!linkSlug} onClick={insertArticleLink}>Insert link into additional Markdown</button>
+              </p>
+              <button type="submit" value="save">Save private draft</button>{' '}
+              <button type="submit" value="submit" disabled={!canSubmit}>Submit for review</button>
+              {!canSubmit && <p>Add a title, slug, description, and example to submit.</p>}
+            </fieldset>
+          </form>
+          {message && <p role="status">{message}</p>}
+          {error && <p role="alert">{error}</p>}
+        </div>
+        <section className="prose" aria-labelledby="draft-preview">
+          <h3 id="draft-preview">Markdown preview</h3>
+          {editor.title && <h4>{editor.title}</h4>}
+          <DraftMarkdown draft={editor} />
+        </section>
+      </div>
     </section>
   );
 }
