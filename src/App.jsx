@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 import WikiHome from './WikiHome';
+import ContributorApplications from './ContributorApplications';
 
 function AccountProfile({ userId }) {
   const [profile, setProfile] = useState(null);
+  const [profileRefresh, setProfileRefresh] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
@@ -23,6 +25,7 @@ function AccountProfile({ userId }) {
         return;
       }
 
+      setErrorMessage('');
       setProfile(data);
     }
 
@@ -31,7 +34,7 @@ function AccountProfile({ userId }) {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, profileRefresh]);
 
   if (errorMessage) {
     return <p role="alert">Could not load your profile: {errorMessage}</p>;
@@ -45,6 +48,11 @@ function AccountProfile({ userId }) {
     <>
       <p>Signed in as {profile.username}</p>
       <p>Role: {profile.role}</p>
+      <ContributorApplications
+        userId={userId}
+        role={profile.role}
+        onRefreshProfile={() => setProfileRefresh((value) => value + 1)}
+      />
     </>
   );
 }
