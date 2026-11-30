@@ -1,13 +1,10 @@
 import { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 import WikiHome from './WikiHome';
-import ContributorApplications from './ContributorApplications';
-import ContributorDrafts from './ContributorDrafts';
-import RevisionReview from './RevisionReview';
+import AdminArticles from './AdminArticles';
 
 function AccountProfile({ userId, onPublished }) {
   const [profile, setProfile] = useState(null);
-  const [profileRefresh, setProfileRefresh] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
@@ -36,7 +33,7 @@ function AccountProfile({ userId, onPublished }) {
     return () => {
       cancelled = true;
     };
-  }, [userId, profileRefresh]);
+  }, [userId]);
 
   if (errorMessage) {
     return <p role="alert">Could not load your profile: {errorMessage}</p>;
@@ -50,15 +47,7 @@ function AccountProfile({ userId, onPublished }) {
     <>
       <p>Signed in as {profile.username}</p>
       <p>Role: {profile.role}</p>
-      <ContributorApplications
-        userId={userId}
-        role={profile.role}
-        onRefreshProfile={() => setProfileRefresh((value) => value + 1)}
-      />
-      {profile.role === 'contributor' && <ContributorDrafts userId={userId} />}
-      {['contributor', 'administrator'].includes(profile.role) && (
-        <RevisionReview isAdministrator={profile.role === 'administrator'} onPublished={onPublished} />
-      )}
+      {profile.role === 'administrator' && <AdminArticles userId={userId} onPublished={onPublished} />}
     </>
   );
 }
