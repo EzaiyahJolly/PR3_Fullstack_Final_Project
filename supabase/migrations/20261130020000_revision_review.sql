@@ -1,7 +1,7 @@
 begin;
 
 -- Confirm the dashboard-managed publication schema before making changes.
-select a.id, a.slug, a.published_at, a.published_revision_id,
+select a.id, a.slug, a.first_published_at, a.published_revision_id,
        r.id, r.article_id, r.author_id, r.title, r.content_markdown
 from public.articles a cross join public.article_revisions r
 limit 0;
@@ -118,8 +118,8 @@ begin
 
   if p_decision = 'approved' then
     if draft.target_slug is null then
-      insert into public.articles (slug)
-        values (draft.slug)
+      insert into public.articles (slug, created_by)
+        values (draft.slug, draft.author_id)
         on conflict (slug) do nothing
         returning * into article;
       if not found then
@@ -133,9 +133,9 @@ begin
       end if;
     end if;
 
-    insert into public.article_revisions (article_id, author_id, title, content_markdown)
+    insert into public.article_revisions (article_id, author_id, title, status, content_markdown)
       values (
-        article.id, draft.author_id, draft.title,
+        article.id, draft.author_id, draft.title, 'approved',
         '## Description' || E'\n\n' || draft.description_markdown ||
         E'\n\n' || '## Example' || E'\n\n' || draft.example_markdown ||
         case when draft.additional_markdown ~ '[^[:space:]]' then E'\n\n' || draft.additional_markdown else '' end
@@ -144,7 +144,7 @@ begin
 
     update public.articles
       set published_revision_id = revision_id,
-          published_at = case when draft.target_slug is null then reviewed_time else published_at end
+          first_published_at = case when draft.target_slug is null then reviewed_time else first_published_at end
       where id = article.id;
   end if;
 
