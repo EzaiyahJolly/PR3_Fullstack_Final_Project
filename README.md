@@ -19,6 +19,17 @@ If you are developing a production application, we recommend using TypeScript wi
 
 The React app uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. With those set, run `npm ci` and `npm run dev`. The available code checks are `npm run lint` and `npm run build`.
 
+### Run in StackBlitz
+
+When opening an import from GitHub, create a `.env.local` file at the project root, next to `package.json`. Add the project URL and client publishable key from your Supabase dashboard.
+
+```dotenv
+VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
+```
+
+Use only the client publishable key in Vite. Stop the running Vite process in the StackBlitz terminal and run `npm run dev` again so it reads the file. If the preview displays a setup message, check the file name and both values.
+
 ### Check the existing Supabase schema
 
 This repository does not recreate the dashboard-managed profiles or article schema. Before applying the migration, run this read-only query in the Supabase SQL Editor and check that:
