@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import Markdown from 'react-markdown';
+import DraftMarkdown from './DraftMarkdown';
 import { supabase } from './supabaseClient';
 
 const emptyDraft = {
@@ -14,7 +14,7 @@ const emptyDraft = {
   submitted_at: null,
 };
 
-export default function ContributorDrafts() {
+export default function ContributorDrafts({ userId }) {
   const [drafts, setDrafts] = useState(null);
   const [articles, setArticles] = useState([]);
   const [editor, setEditor] = useState(emptyDraft);
@@ -31,7 +31,7 @@ export default function ContributorDrafts() {
     let active = true;
     async function loadWorkspace() {
       const [saved, published] = await Promise.all([
-        supabase.from('contributor_drafts').select('*').order('updated_at', { ascending: false }),
+        supabase.from('contributor_drafts').select('*').eq('author_id', userId).order('updated_at', { ascending: false }),
         supabase.from('articles')
           .select('slug, revision:article_revisions!articles_published_revision_fk!inner(title)')
           .order('slug'),
@@ -44,7 +44,7 @@ export default function ContributorDrafts() {
     }
     loadWorkspace();
     return () => { active = false; };
-  }, []);
+  }, [userId]);
 
   function replaceEditor(nextDraft) {
     setEditor(nextDraft);
@@ -142,11 +142,7 @@ export default function ContributorDrafts() {
   const submitted = Boolean(editor.submitted_at);
   const canSubmit = (editor.target_slug || /^[a-z0-9]+(-[a-z0-9]+)*$/.test(editor.slug.trim()))
     && editor.title.trim() && editor.description_markdown.trim() && editor.example_markdown.trim();
-  const preview = [
-    editor.description_markdown.trim() && `## Description\n\n${editor.description_markdown}`,
-    editor.example_markdown.trim() && `## Example\n\n${editor.example_markdown}`,
-    editor.additional_markdown,
-  ].filter(Boolean).join('\n\n');
+
 
   return (
     <section aria-labelledby="contributor-drafts">
@@ -174,7 +170,7 @@ export default function ContributorDrafts() {
               <button type="button" disabled={busy} onClick={() => openDraft(draft)}>
                 {draft.title || draft.slug || 'Untitled draft'}
               </button>{' '}
-              {draft.submitted_at ? 'Submitted' : 'Private draft'}
+              {draft.review_decision ?? (draft.submitted_at ? 'Submitted' : 'Private draft')}
               {draft.target_slug && ` · Edit of ${draft.target_slug}`}
             </li>
           ))}
@@ -182,7 +178,9 @@ export default function ContributorDrafts() {
       )}
 
       <h3>{editor.target_slug ? `Edit proposal for ${editor.target_slug}` : 'New article draft'}</h3>
-      {submitted && <p>Submitted for review.</p>}
+      {submitted && <p>{editor.review_decision === 'approved'
+        ? <a href={`?${new URLSearchParams({ article: editor.slug })}`}>Approved and published</a>
+        : editor.review_decision === 'declined' ? 'Declined' : 'Submitted for review.'}</p>}
       <form onSubmit={saveDraft}>
         <fieldset disabled={busy || submitted || !drafts}>
           <p>
@@ -228,7 +226,7 @@ export default function ContributorDrafts() {
       <section aria-labelledby="draft-preview">
         <h3 id="draft-preview">Markdown preview</h3>
         {editor.title && <h4>{editor.title}</h4>}
-        <Markdown skipHtml>{preview}</Markdown>
+        <DraftMarkdown draft={editor} />
       </section>
     </section>
   );

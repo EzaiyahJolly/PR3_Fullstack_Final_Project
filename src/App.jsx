@@ -3,8 +3,9 @@ import { supabase } from './supabaseClient';
 import WikiHome from './WikiHome';
 import ContributorApplications from './ContributorApplications';
 import ContributorDrafts from './ContributorDrafts';
+import RevisionReview from './RevisionReview';
 
-function AccountProfile({ userId }) {
+function AccountProfile({ userId, onPublished }) {
   const [profile, setProfile] = useState(null);
   const [profileRefresh, setProfileRefresh] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
@@ -54,12 +55,16 @@ function AccountProfile({ userId }) {
         role={profile.role}
         onRefreshProfile={() => setProfileRefresh((value) => value + 1)}
       />
-      {profile.role === 'contributor' && <ContributorDrafts />}
+      {profile.role === 'contributor' && <ContributorDrafts userId={userId} />}
+      {['contributor', 'administrator'].includes(profile.role) && (
+        <RevisionReview isAdministrator={profile.role === 'administrator'} onPublished={onPublished} />
+      )}
     </>
   );
 }
 
 export default function App() {
+  const [wikiVersion, setWikiVersion] = useState(0);
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -170,13 +175,17 @@ export default function App() {
   return (
     <main>
       <h1>Data Science Wiki</h1>
-      <WikiHome />
+      <WikiHome key={wikiVersion} />
 
       {checkingSession && <p>Checking session…</p>}
 
       {session && (
         <section>
-          <AccountProfile key={session.user.id} userId={session.user.id} />
+          <AccountProfile
+            key={session.user.id}
+            userId={session.user.id}
+            onPublished={() => setWikiVersion((version) => version + 1)}
+          />
           <button type="button" onClick={handleSignOut} disabled={loading}>
             {loading ? 'Signing out…' : 'Sign out'}
           </button>
