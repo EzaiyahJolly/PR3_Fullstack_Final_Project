@@ -1,29 +1,156 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 
+function AccountProfile({ userId }) {
+  const [profile, setProfile] = useState(null);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProfile() {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('username, role')
+        .eq('id', userId)
+        .single();
+
+      if (cancelled) return;
+
+      if (error) {
+        setErrorMessage(error.message);
+        return;
+      }
+
+      setProfile(data);
+    }
+
+    loadProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  if (errorMessage) {
+    return <p role="alert">Could not load your profile: {errorMessage}</p>;
+  }
+
+  if (!profile) {
+    return <p role="status">Loading profile…</p>;
+  }
+
+  return (
+    <>
+      <p>Signed in as {profile.username}</p>
+      <p>Role: {profile.role}</p>
+    </>
+  );
+}
+
 export default function App() {
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [session, setSession] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [isSigningUp, setIsSigningUp] = useState(false);
 
-  async function testDatabase() {
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (_event, currentSession) => {
+        setSession(currentSession);
+        if (currentSession) {
+          setIsSigningUp(false);
+        }
+        setCheckingSession(false);
+      }
+    );
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  async function handleSignUp(event) {
+    event.preventDefault();
+
+    const cleanedUsername = username.trim();
+
+    if (cleanedUsername.length < 3 || cleanedUsername.length > 30) {
+      setMessage('Username must contain 3–30 characters.');
+      return;
+    }
+
     setLoading(true);
-    setMessage('Connecting...');
+    setMessage('');
 
     try {
-      const { data, error } = await supabase
-        .from('connection_test')
-        .select('id, message')
-        .eq('id', 1)
-        .single();
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: {
+            username: cleanedUsername,
+          },
+        },
+      });
 
       if (error) {
         throw error;
       }
 
-      setMessage(data.message);
+      setPassword('');
+      setMessage(
+        data.session
+          ? 'Registration complete. You are signed in.'
+          : 'Signup request accepted. Check your email for confirmation.'
+      );
     } catch (error) {
-      console.error('Database test failed:', error);
-      setMessage(`Connection failed: ${error.message}`);
+      console.error('Signup failed:', error);
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+  async function handleSignIn(event) {
+    event.preventDefault();
+    setLoading(true);
+    setMessage('');
+
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      setPassword('');
+      setMessage('You are signed in.');
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSignOut() {
+    setLoading(true);
+    setMessage('');
+
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+
+      if (error) {
+        throw error;
+      }
+
+      setMessage('You signed out.');
+    } catch (error) {
+      setMessage(`Sign-out reported an error: ${error.message}`);
     } finally {
       setLoading(false);
     }
@@ -33,10 +160,83 @@ export default function App() {
     <main>
       <h1>Data Science Wiki</h1>
 
-      <button onClick={testDatabase} disabled={loading}>
-        {loading ? 'Connecting...' : 'Test database connection'}
-      </button>
+      {checkingSession && <p>Checking session…</p>}
 
+      {session && (
+        <section>
+          <AccountProfile key={session.user.id} userId={session.user.id} />
+          <button type="button" onClick={handleSignOut} disabled={loading}>
+            {loading ? 'Signing out…' : 'Sign out'}
+          </button>
+        </section>
+      )}
+
+      {!checkingSession && !session && (
+        <>
+          <h2>{isSigningUp ? 'Create an account' : 'Log in'}</h2>
+
+          <form onSubmit={isSigningUp ? handleSignUp : handleSignIn}>
+            {isSigningUp && (
+              <p>
+                <label htmlFor="username">Username</label>
+                <br />
+                <input
+                  id="username"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  minLength={3}
+                  maxLength={30}
+                  required
+                />
+              </p>
+            )}
+
+            <p>
+              <label htmlFor="email">Email</label>
+              <br />
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </p>
+
+            <p>
+              <label htmlFor="password">Password</label>
+              <br />
+              <input
+                id="password"
+                type="password"
+                autoComplete={isSigningUp ? 'new-password' : 'current-password'}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                minLength={isSigningUp ? 8 : undefined}
+                required
+              />
+            </p>
+
+            <button type="submit" disabled={loading}>
+              {isSigningUp ? 'Create account' : 'Log in'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => {
+              setIsSigningUp(!isSigningUp);
+              setPassword('');
+              setMessage('');
+            }}
+          >
+            {isSigningUp ? 'Back to login' : 'Create an account'}
+          </button>
+        </>
+      )}
       <p role="status">{message}</p>
     </main>
   );
