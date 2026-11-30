@@ -3,6 +3,7 @@ import Markdown from 'react-markdown';
 import { supabase } from './supabaseClient';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import ArticleHistory from './ArticleHistory';
 
 export default function WikiHome() {
   const slug = new URLSearchParams(window.location.search).get('article');
@@ -66,6 +67,7 @@ export default function WikiHome() {
           <article>
             <h2>{article.revision.title}</h2>
             <Markdown skipHtml remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>{article.revision.content_markdown}</Markdown>
+            <ArticleHistory key={slug} slug={slug} />
           </article>
         ) : (
           <p>Article not found.</p>
