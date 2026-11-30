@@ -68,3 +68,32 @@ If the dashboard uses a different role name or its enum or check constraint lack
 4. Back in the viewer session, select **Refresh applications**. Confirm **Declined** and **Role: viewer**, then submit again.
 5. In the administrator session, refresh and approve the new application. Confirm it leaves the pending list.
 6. In the viewer session, refresh again. Confirm **Approved**, **Role: contributor**, and that the application form is hidden.
+
+## Contributor drafts and edit proposals
+
+Apply the contributor applications migration first and approve a viewer to create a contributor test account. Before applying the [draft migration](supabase/migrations/20261130010000_contributor_drafts.sql), verify the existing article schema in the Supabase SQL Editor:
+
+```sql
+select table_name, column_name, data_type
+from information_schema.columns
+where table_schema = 'public'
+  and table_name in ('articles', 'article_revisions')
+order by table_name, ordinal_position;
+
+select conrelid::regclass as relation, conname, pg_get_constraintdef(oid) as definition
+from pg_constraint
+where conrelid = 'public.articles'::regclass
+  and conname = 'articles_published_revision_fk';
+```
+
+The migration expects `public.articles.slug` and `public.articles.published_revision_id`, with `articles_published_revision_fk` linking the latter to the revision used by the public wiki. The public relationship name is present in Git, while the pointer column and its definition need confirmation against the dashboard. Apply the full migration if the schema matches.
+
+### Verify as a contributor
+
+1. Choose **New article**, enter a title, and select **Save private draft**. Reload and reopen it from **Your drafts and proposals**.
+2. Supply a lowercase hyphenated slug, a Markdown description, and an example. Add definitions or limitations in **Additional Markdown** if needed. Choose **Logistic Regression** in the link picker and insert its link. Confirm the preview renders formatting and the link.
+3. Submit for review. Confirm the entry shows **Submitted** and the editor is read-only. In a separate signed-out window, confirm the new title is absent from the public list.
+4. Choose **Logistic Regression** under **Published article**, then **Propose an edit**. Its existing Markdown starts in **Additional Markdown** so you can move content into the description and example fields and keep or revise the remaining text.
+5. Submit the edit and confirm the signed-out article still shows its current published content. A second contributor should see only their own drafts and proposals.
+
+Both submission types are staged for the next milestone. The published article pointer and approved revisions are untouched. The publishing workflow will need to check the staged slug or base revision again when approving and assemble the description, example, and additional Markdown in preview order.

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 import WikiHome from './WikiHome';
 import ContributorApplications from './ContributorApplications';
+import ContributorDrafts from './ContributorDrafts';
 
 function AccountProfile({ userId }) {
   const [profile, setProfile] = useState(null);
@@ -53,6 +54,7 @@ function AccountProfile({ userId }) {
         role={profile.role}
         onRefreshProfile={() => setProfileRefresh((value) => value + 1)}
       />
+      {profile.role === 'contributor' && <ContributorDrafts />}
     </>
   );
 }
