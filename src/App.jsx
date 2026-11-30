@@ -1,264 +1,170 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from './supabaseClient';
 import WikiHome from './WikiHome';
+import AuthDialog from './AuthDialog';
 import ContributorApplications from './ContributorApplications';
 import ContributorDrafts from './ContributorDrafts';
 import RevisionReview from './RevisionReview';
 
-function AccountProfile({ userId, onPublished }) {
-  const [profile, setProfile] = useState(null);
-  const [profileRefresh, setProfileRefresh] = useState(0);
-  const [errorMessage, setErrorMessage] = useState('');
+const page = new URLSearchParams(window.location.search).get('page');
+const pages = {
+  editor: 'Markdown editor',
+  admin: 'Admin hub',
+  account: 'Contributor access',
+  reviews: 'Review queue',
+};
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadProfile() {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('username, role')
-        .eq('id', userId)
-        .single();
-
-      if (cancelled) return;
-
-      if (error) {
-        setErrorMessage(error.message);
-        return;
-      }
-
-      setErrorMessage('');
-      setProfile(data);
-    }
-
-    loadProfile();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, profileRefresh]);
-
-  if (errorMessage) {
-    return <p role="alert">Could not load your profile: {errorMessage}</p>;
-  }
-
-  if (!profile) {
-    return <p role="status">Loading profile…</p>;
-  }
+function Header({ profile, signedIn, checkingSession, signingOut, openAuth, signOut }) {
+  const initials = Array.from(profile?.username ?? '').slice(0, 2).join('').toUpperCase();
 
   return (
-    <>
-      <p>Signed in as {profile.username}</p>
-      <p>Role: {profile.role}</p>
-      <ContributorApplications
-        userId={userId}
-        role={profile.role}
-        onRefreshProfile={() => setProfileRefresh((value) => value + 1)}
-      />
-      {profile.role === 'contributor' && <ContributorDrafts userId={userId} />}
-      {['contributor', 'administrator'].includes(profile.role) && (
-        <RevisionReview isAdministrator={profile.role === 'administrator'} onPublished={onPublished} />
-      )}
-    </>
+    <header className="site-header">
+      <div className="header-inner">
+        <a className="brand" href="./" aria-label="DSciWiki home">
+          <img src={`${import.meta.env.BASE_URL}dsciwiki-logo.png`} alt="" width="44" height="44" />
+          <span>DSci<span>Wiki</span></span>
+        </a>
+        <nav className="site-nav" aria-label="Main navigation">
+          <a href="./" aria-current={!Object.hasOwn(pages, page) ? 'page' : undefined}>Articles</a>
+          {['viewer', 'contributor'].includes(profile?.role) && <a href="?page=account" aria-current={page === 'account' ? 'page' : undefined}>Contributor access</a>}
+          {profile?.role === 'contributor' && (
+            <>
+              <a href="?page=editor" aria-current={page === 'editor' ? 'page' : undefined}>Markdown editor</a>
+              <a href="?page=reviews" aria-current={page === 'reviews' ? 'page' : undefined}>Review queue</a>
+            </>
+          )}
+          {profile?.role === 'administrator' && <a href="?page=admin" aria-current={page === 'admin' ? 'page' : undefined}>Admin hub</a>}
+        </nav>
+        <div className="header-account">
+          {signedIn ? (
+            <>
+              {profile && (
+                <span className="avatar-wrap" tabIndex={0} aria-label={profile.username} aria-describedby="username-tooltip">
+                  <span className="avatar" aria-hidden="true">{initials}</span>
+                  <span className="username-tooltip" id="username-tooltip" role="tooltip">{profile.username}</span>
+                </span>
+              )}
+              <button type="button" className="header-secondary" onClick={signOut} disabled={signingOut}>
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+            </>
+          ) : !checkingSession && (
+            <>
+              <button type="button" className="header-secondary" onClick={() => openAuth('signin')}>Sign in</button>
+              <button type="button" className="header-primary" onClick={() => openAuth('signup')}>Sign up</button>
+            </>
+          )}
+        </div>
+      </div>
+    </header>
   );
 }
 
 export default function App() {
   const [wikiVersion, setWikiVersion] = useState(0);
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [message, setMessage] = useState('');
-  const [loading, setLoading] = useState(false);
   const [session, setSession] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
-  const [isSigningUp, setIsSigningUp] = useState(false);
+  const [account, setAccount] = useState(null);
+  const [profileRefresh, setProfileRefresh] = useState(0);
+  const [authMode, setAuthMode] = useState(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const [message, setMessage] = useState('');
+  const userId = session?.user.id;
+  const profile = userId && account?.userId === userId ? account.profile : null;
+  const profileError = userId && account?.userId === userId ? account.error : '';
 
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, currentSession) => {
-        setSession(currentSession);
-        if (currentSession) {
-          setIsSigningUp(false);
-        }
-        setCheckingSession(false);
-      }
-    );
-
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => {
+      setSession(currentSession);
+      setCheckingSession(false);
+      if (currentSession) setAuthMode(null);
+    });
     return () => subscription.unsubscribe();
   }, []);
 
-  async function handleSignUp(event) {
-    event.preventDefault();
-
-    const cleanedUsername = username.trim();
-
-    if (cleanedUsername.length < 3 || cleanedUsername.length > 30) {
-      setMessage('Username must contain 3–30 characters.');
-      return;
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    async function getProfile() {
+      const { data, error } = await supabase.from('profiles').select('username, role').eq('id', userId).single();
+      if (active) setAccount({ userId, profile: data, error: error?.message });
     }
+    getProfile();
+    return () => { active = false; };
+  }, [userId, profileRefresh]);
 
-    setLoading(true);
+  async function signOut() {
+    setSigningOut(true);
     setMessage('');
-
-    try {
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          data: {
-            username: cleanedUsername,
-          },
-        },
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      setPassword('');
-      setMessage(
-        data.session
-          ? 'Registration complete. You are signed in.'
-          : 'Signup request accepted. Check your email for confirmation.'
-      );
-    } catch (error) {
-      console.error('Signup failed:', error);
-      setMessage(error.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-  async function handleSignIn(event) {
-    event.preventDefault();
-    setLoading(true);
-    setMessage('');
-
-    try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      setPassword('');
-      setMessage('You are signed in.');
-    } catch (error) {
-      setMessage(error.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleSignOut() {
-    setLoading(true);
-    setMessage('');
-
     try {
       const { error } = await supabase.auth.signOut({ scope: 'local' });
-
-      if (error) {
-        throw error;
-      }
-
-      setMessage('You signed out.');
-    } catch (error) {
-      setMessage(`Sign-out reported an error: ${error.message}`);
+      setMessage(error ? `Could not sign out: ${error.message}` : 'You signed out.');
+      if (!error) setAccount(null);
     } finally {
-      setLoading(false);
+      setSigningOut(false);
     }
+  }
+
+  function openAuth(mode) {
+    setMessage('');
+    setAuthMode(mode);
+  }
+
+  function refreshProfile() {
+    setProfileRefresh((value) => value + 1);
+  }
+
+  function published() {
+    setWikiVersion((version) => version + 1);
+  }
+
+  let workspace = null;
+  if (page === 'admin' && profile?.role === 'administrator') {
+    workspace = (
+      <div className="hub-grid">
+        <RevisionReview isAdministrator onPublished={published} />
+        <ContributorApplications userId={userId} role={profile.role} onRefreshProfile={refreshProfile} />
+      </div>
+    );
+  } else if (page === 'editor' && profile?.role === 'contributor') {
+    workspace = <ContributorDrafts userId={userId} />;
+  } else if (page === 'reviews' && profile?.role === 'contributor') {
+    workspace = <div className="hub-grid"><RevisionReview onPublished={published} /></div>;
+  } else if (page === 'account' && profile && profile.role !== 'administrator') {
+    workspace = (
+      <div className="hub-grid">
+        <ContributorApplications
+          userId={userId}
+          role={profile.role}
+          onRefreshProfile={refreshProfile}
+        />
+      </div>
+    );
   }
 
   return (
-    <main>
-      <h1>Data Science Wiki</h1>
-      <WikiHome key={wikiVersion} />
-
-      {checkingSession && <p>Checking session…</p>}
-
-      {session && (
-        <section>
-          <AccountProfile
-            key={session.user.id}
-            userId={session.user.id}
-            onPublished={() => setWikiVersion((version) => version + 1)}
-          />
-          <button type="button" onClick={handleSignOut} disabled={loading}>
-            {loading ? 'Signing out…' : 'Sign out'}
-          </button>
-        </section>
+    <>
+      <Header {...{ profile, signedIn: Boolean(session), checkingSession, signingOut, openAuth, signOut }} />
+      <main className="main-shell" id="main-content">
+        {message && <p className="notice" role="status">{message}</p>}
+        {profileError && <p className="notice" role="alert">Could not load your profile: {profileError}</p>}
+        {Object.hasOwn(pages, page) ? (
+          <>
+            <div className="page-heading">
+              <a className="back-link" href="./">← All articles</a>
+              <h1>{pages[page]}</h1>
+            </div>
+            {workspace ?? (checkingSession || (session && !profile && !profileError)
+              ? <p role="status">Loading account…</p>
+              : session
+                ? <p>You don’t have access to this page.</p>
+                : <button type="button" className="button-primary" onClick={() => openAuth('signin')}>Sign in to continue</button>)}
+          </>
+        ) : <WikiHome key={wikiVersion} />}
+      </main>
+      {authMode && (
+        <AuthDialog mode={authMode} onModeChange={setAuthMode} onDismiss={() => setAuthMode(null)} />
       )}
-
-      {!checkingSession && !session && (
-        <>
-          <h2>{isSigningUp ? 'Create an account' : 'Log in'}</h2>
-
-          <form onSubmit={isSigningUp ? handleSignUp : handleSignIn}>
-            {isSigningUp && (
-              <p>
-                <label htmlFor="username">Username</label>
-                <br />
-                <input
-                  id="username"
-                  autoComplete="username"
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                  minLength={3}
-                  maxLength={30}
-                  required
-                />
-              </p>
-            )}
-
-            <p>
-              <label htmlFor="email">Email</label>
-              <br />
-              <input
-                id="email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                required
-              />
-            </p>
-
-            <p>
-              <label htmlFor="password">Password</label>
-              <br />
-              <input
-                id="password"
-                type="password"
-                autoComplete={isSigningUp ? 'new-password' : 'current-password'}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                minLength={isSigningUp ? 8 : undefined}
-                required
-              />
-            </p>
-
-            <button type="submit" disabled={loading}>
-              {isSigningUp ? 'Create account' : 'Log in'}
-            </button>
-          </form>
-
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => {
-              setIsSigningUp(!isSigningUp);
-              setPassword('');
-              setMessage('');
-            }}
-          >
-            {isSigningUp ? 'Back to login' : 'Create an account'}
-          </button>
-        </>
-      )}
-      <p role="status">{message}</p>
-    </main>
+    </>
   );
 }
