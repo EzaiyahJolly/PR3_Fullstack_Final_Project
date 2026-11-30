@@ -15,11 +15,11 @@ The React Compiler is not enabled on this template because of its impact on dev 
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
 
-## Contributor applications
+## Supabase setup
 
 The React app uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. With those set, run `npm ci` and `npm run dev`. The available code checks are `npm run lint` and `npm run build`.
 
-### Check the existing Supabase schema
+### Check the existing profile schema
 
 This repository does not recreate the dashboard-managed profiles or article schema. Before applying the migration, run this read-only query in the Supabase SQL Editor and check that:
 
@@ -60,11 +60,46 @@ where n.nspname = 'public' and p.prokind = 'f' and p.prosecdef
 
 If the dashboard uses a different role name or its enum or check constraint lacks `contributor`, use the query results to adapt the migration before applying it. Apply the full [contributor applications migration](supabase/migrations/20261130000000_contributor_applications.sql) once in the Supabase SQL Editor. The migration supports the existing profile and Auth setup and leaves the article tables alone.
 
-### Verify with two accounts
+### Administrator article editing
 
-1. In a signed-out browser, open the wiki and browse the Logistic Regression article.
-2. Sign in as a viewer, enter a reason, and submit. Confirm **Pending review** appears and the submission form is hidden.
-3. In a separate browser session, sign in as an administrator. Refresh the pending list, find the viewer's application, and decline it.
-4. Back in the viewer session, select **Refresh applications**. Confirm **Declined** and **Role: viewer**, then submit again.
-5. In the administrator session, refresh and approve the new application. Confirm it leaves the pending list.
-6. In the viewer session, refresh again. Confirm **Approved**, **Role: contributor**, and that the application form is hidden.
+Apply the [admin-only migration](supabase/migrations/20261130040000_admin_only_authoring.sql)
+after the contributor applications, draft, and review migrations. If the
+public history migration was already applied, this upgrade retires its API.
+Existing articles, older revisions, applications, and drafts stay in Supabase.
+New article drafts are private to the administrator who creates them.
+Publishing an edit updates the current article in place and retains the slug,
+original author, and first publication date.
+
+Before applying, check the dashboard-managed article columns and triggers. The
+migration uses the columns in the existing review migration. Any existing
+trigger that forbids edits to approved rows needs to be reconciled first.
+
+```sql
+select table_name, column_name, data_type, is_nullable, column_default
+from information_schema.columns
+where table_schema = 'public'
+  and table_name in ('articles', 'article_revisions')
+order by table_name, ordinal_position;
+
+select t.tgrelid::regclass as relation, pg_get_triggerdef(t.oid) as trigger,
+       pg_get_functiondef(t.tgfoid) as trigger_function
+from pg_trigger t
+where not t.tgisinternal
+  and t.tgrelid in ('public.articles'::regclass, 'public.article_revisions'::regclass);
+```
+
+1. Sign in as an administrator. Under **Manage articles**, create an article
+   with a slug, title, Markdown description, and example. Save it as a private
+   draft and confirm it stays off the public list after reloading.
+2. Open the saved draft and select **Publish article**. Confirm the article
+   opens when signed out.
+3. Select the published article and choose **Edit article**. Change its
+   Markdown, publish it, and verify that the same public URL shows the new
+   text and the history panel is gone.
+4. Sign in as a viewer or former contributor and confirm the article editor
+   is unavailable while public browsing still works.
+
+The [MVP article sources](content/articles) are ready to paste into new article
+drafts. Use the filename without `.md` as the slug and the first heading as the
+title. Paste the description and example into their fields without their
+headings. Paste the remaining sections into **Additional Markdown**.

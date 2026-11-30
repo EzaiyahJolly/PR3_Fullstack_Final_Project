@@ -11,10 +11,9 @@ const emptyDraft = {
   description_markdown: '',
   example_markdown: '',
   additional_markdown: '',
-  submitted_at: null,
 };
 
-export default function ContributorDrafts({ userId }) {
+export default function AdminArticles({ userId, onPublished }) {
   const [drafts, setDrafts] = useState(null);
   const [articles, setArticles] = useState([]);
   const [editor, setEditor] = useState(emptyDraft);
@@ -31,7 +30,7 @@ export default function ContributorDrafts({ userId }) {
     let active = true;
     async function loadWorkspace() {
       const [saved, published] = await Promise.all([
-        supabase.from('contributor_drafts').select('*').eq('author_id', userId).order('updated_at', { ascending: false }),
+        supabase.from('contributor_drafts').select('*').eq('author_id', userId).is('submitted_at', null).order('updated_at', { ascending: false }),
         supabase.from('articles')
           .select('slug, revision:article_revisions!articles_published_revision_fk!inner(title)')
           .order('slug'),
@@ -70,20 +69,17 @@ export default function ContributorDrafts({ userId }) {
     setBusy(true);
     setError('');
     try {
-      const { data, error: requestError } = await supabase.from('articles')
-        .select('slug, published_revision_id, revision:article_revisions!articles_published_revision_fk!inner(title, content_markdown)')
-        .eq('slug', articleSlug)
-        .single();
+      const { data, error: requestError } = await supabase
+        .rpc('open_admin_article_edit', { p_slug: articleSlug }).single();
       if (requestError) throw requestError;
       replaceEditor({
         ...emptyDraft,
         target_slug: data.slug,
-        base_revision_id: String(data.published_revision_id),
+        base_revision_id: data.edit_token,
         slug: data.slug,
-        title: data.revision.title,
-        additional_markdown: data.revision.content_markdown ?? '',
+        title: data.title,
+        additional_markdown: data.content_markdown ?? '',
       });
-      setMessage('The current article was copied into Additional Markdown. Move its description and example into the fields above it.');
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -99,12 +95,12 @@ export default function ContributorDrafts({ userId }) {
 
   async function saveDraft(event) {
     event.preventDefault();
-    const submit = event.nativeEvent.submitter?.value === 'submit';
+    const publish = event.nativeEvent.submitter?.value === 'publish';
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      const { data: saved, error: saveError } = await supabase.rpc('save_contributor_draft', {
+      const { data: saved, error: saveError } = await supabase.rpc('save_admin_article_draft', {
         p_id: editor.id,
         p_target_slug: editor.target_slug,
         p_base_revision_id: editor.base_revision_id,
@@ -118,12 +114,18 @@ export default function ContributorDrafts({ userId }) {
       keepDraft(saved);
       setMessage('Private draft saved.');
 
-      if (submit) {
-        const { data: submitted, error: submitError } = await supabase
-          .rpc('submit_contributor_draft', { p_id: saved.id }).single();
-        if (submitError) throw submitError;
-        keepDraft(submitted);
-        setMessage('Submitted for review.');
+      if (publish) {
+        const { data: slug, error: publishError } = await supabase
+          .rpc('publish_admin_article_draft', { p_id: saved.id });
+        if (publishError) throw publishError;
+        replaceEditor(emptyDraft);
+        setDrafts((current) => current.filter((draft) => draft.id !== saved.id));
+        setArticles((current) => [
+          ...current.filter((article) => article.slug !== slug),
+          { slug, revision: { title: saved.title } },
+        ].sort((left, right) => left.slug.localeCompare(right.slug)));
+        setMessage('Article published.');
+        onPublished();
       }
     } catch (requestError) {
       setError(requestError.message);
@@ -139,14 +141,15 @@ export default function ContributorDrafts({ userId }) {
     updateField('additional_markdown', [editor.additional_markdown.trimEnd(), link].filter(Boolean).join('\n\n'));
   }
 
-  const submitted = Boolean(editor.submitted_at);
-  const canSubmit = (editor.target_slug || /^[a-z0-9]+(-[a-z0-9]+)*$/.test(editor.slug.trim()))
-    && editor.title.trim() && editor.description_markdown.trim() && editor.example_markdown.trim();
-
+  const isEdit = Boolean(editor.target_slug);
+  const canPublish = editor.title.trim() && (isEdit
+    ? editor.additional_markdown.trim()
+    : /^[a-z0-9]+(-[a-z0-9]+)*$/.test(editor.slug.trim())
+      && editor.description_markdown.trim() && editor.example_markdown.trim());
 
   return (
-    <section aria-labelledby="contributor-drafts">
-      <h2 id="contributor-drafts">Contributor workspace</h2>
+    <section aria-labelledby="admin-articles">
+      <h2 id="admin-articles">Manage articles</h2>
       <button type="button" disabled={busy} onClick={() => openDraft(emptyDraft)}>New article</button>
 
       <p>
@@ -155,11 +158,11 @@ export default function ContributorDrafts({ userId }) {
           <option value="">Choose an article</option>
           {articles.map(({ slug, revision }) => <option key={slug} value={slug}>{revision.title}</option>)}
         </select>{' '}
-        <button type="button" disabled={busy || !articleSlug} onClick={startEdit}>Propose an edit</button>
+        <button type="button" disabled={busy || !articleSlug} onClick={startEdit}>Edit article</button>
       </p>
       {articleLoadError && <p role="alert">Could not load published articles: {articleLoadError}</p>}
 
-      <h3>Your drafts and proposals</h3>
+      <h3>Your private drafts</h3>
       {!drafts && <p role="status">Loading drafts…</p>}
       {draftLoadError && <p role="alert">Could not load drafts: {draftLoadError}</p>}
       {drafts?.length === 0 && !draftLoadError && <p>No saved drafts yet.</p>}
@@ -170,19 +173,15 @@ export default function ContributorDrafts({ userId }) {
               <button type="button" disabled={busy} onClick={() => openDraft(draft)}>
                 {draft.title || draft.slug || 'Untitled draft'}
               </button>{' '}
-              {draft.review_decision ?? (draft.submitted_at ? 'Submitted' : 'Private draft')}
               {draft.target_slug && ` · Edit of ${draft.target_slug}`}
             </li>
           ))}
         </ul>
       )}
 
-      <h3>{editor.target_slug ? `Edit proposal for ${editor.target_slug}` : 'New article draft'}</h3>
-      {submitted && <p>{editor.review_decision === 'approved'
-        ? <a href={`?${new URLSearchParams({ article: editor.slug })}`}>Approved and published</a>
-        : editor.review_decision === 'declined' ? 'Declined' : 'Submitted for review.'}</p>}
+      <h3>{isEdit ? `Edit ${editor.target_slug}` : 'New article draft'}</h3>
       <form onSubmit={saveDraft}>
-        <fieldset disabled={busy || submitted || !drafts}>
+        <fieldset disabled={busy || !drafts}>
           <p>
             <label htmlFor="draft-title">Title</label><br />
             <input id="draft-title" maxLength={200} value={editor.title}
@@ -193,18 +192,22 @@ export default function ContributorDrafts({ userId }) {
             <input id="draft-slug" maxLength={120} value={editor.slug} readOnly={Boolean(editor.target_slug)}
               onChange={(event) => updateField('slug', event.target.value)} />
           </p>
+          {!isEdit && (
+            <>
+              <p>
+                <label htmlFor="draft-description">Description (Markdown)</label><br />
+                <textarea id="draft-description" rows={5} maxLength={20000} value={editor.description_markdown}
+                  onChange={(event) => updateField('description_markdown', event.target.value)} />
+              </p>
+              <p>
+                <label htmlFor="draft-example">Example (Markdown)</label><br />
+                <textarea id="draft-example" rows={5} maxLength={20000} value={editor.example_markdown}
+                  onChange={(event) => updateField('example_markdown', event.target.value)} />
+              </p>
+            </>
+          )}
           <p>
-            <label htmlFor="draft-description">Description (Markdown)</label><br />
-            <textarea id="draft-description" rows={5} maxLength={20000} value={editor.description_markdown}
-              onChange={(event) => updateField('description_markdown', event.target.value)} />
-          </p>
-          <p>
-            <label htmlFor="draft-example">Example (Markdown)</label><br />
-            <textarea id="draft-example" rows={5} maxLength={20000} value={editor.example_markdown}
-              onChange={(event) => updateField('example_markdown', event.target.value)} />
-          </p>
-          <p>
-            <label htmlFor="draft-additional">Additional Markdown (optional)</label><br />
+            <label htmlFor="draft-additional">{isEdit ? 'Article Markdown' : 'Additional Markdown (optional)'}</label><br />
             <textarea id="draft-additional" rows={8} maxLength={100000} value={editor.additional_markdown}
               onChange={(event) => updateField('additional_markdown', event.target.value)} />
           </p>
@@ -214,11 +217,11 @@ export default function ContributorDrafts({ userId }) {
               <option value="">Choose an article</option>
               {articles.map(({ slug, revision }) => <option key={slug} value={slug}>{revision.title}</option>)}
             </select>{' '}
-            <button type="button" disabled={!linkSlug} onClick={insertArticleLink}>Insert link into additional Markdown</button>
+            <button type="button" disabled={!linkSlug} onClick={insertArticleLink}>Insert article link</button>
           </p>
           <button type="submit" value="save">Save private draft</button>{' '}
-          <button type="submit" value="submit" disabled={!canSubmit}>Submit for review</button>
-          {!canSubmit && <p>Add a title, slug, description, and example to submit.</p>}
+          <button type="submit" value="publish" disabled={!canPublish}>Publish article</button>
+          {!canPublish && <p>{isEdit ? 'Add a title and article Markdown to publish.' : 'Add a title, slug, description, and example to publish.'}</p>}
         </fieldset>
       </form>
       {message && <p role="status">{message}</p>}
