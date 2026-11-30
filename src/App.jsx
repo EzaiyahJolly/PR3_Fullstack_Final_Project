@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
+import WikiHome from './WikiHome';
 
 function AccountProfile({ userId }) {
   const [profile, setProfile] = useState(null);
@@ -159,6 +160,7 @@ export default function App() {
   return (
     <main>
       <h1>Data Science Wiki</h1>
+      <WikiHome />
 
       {checkingSession && <p>Checking session…</p>}
 
