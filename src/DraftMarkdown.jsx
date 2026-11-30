@@ -1,4 +1,6 @@
 import Markdown from 'react-markdown';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
 
 export default function DraftMarkdown({ draft }) {
   const source = [
@@ -6,5 +8,5 @@ export default function DraftMarkdown({ draft }) {
     draft.example_markdown.trim() && `## Example\n\n${draft.example_markdown}`,
     draft.additional_markdown,
   ].filter(Boolean).join('\n\n');
-  return <Markdown skipHtml>{source}</Markdown>;
+  return <Markdown skipHtml remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>{source}</Markdown>;
 }
