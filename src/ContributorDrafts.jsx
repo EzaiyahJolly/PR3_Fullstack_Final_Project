@@ -14,7 +14,7 @@ const emptyDraft = {
   submitted_at: null,
 };
 
-export default function ContributorDrafts({ userId }) {
+export default function ContributorDrafts({ userId, isAdministrator }) {
   const [drafts, setDrafts] = useState(null);
   const [articles, setArticles] = useState([]);
   const [editor, setEditor] = useState(emptyDraft);
@@ -75,15 +75,21 @@ export default function ContributorDrafts({ userId }) {
         .eq('slug', articleSlug)
         .single();
       if (requestError) throw requestError;
+      const markdown = data.revision.content_markdown ?? '';
+      const sections = markdown.match(/^## Description\r?\n([\s\S]*?)\r?\n## Example\r?\n([\s\S]*?)(?:\r?\n(?=##\s)([\s\S]*))?$/);
       replaceEditor({
         ...emptyDraft,
         target_slug: data.slug,
         base_revision_id: String(data.published_revision_id),
         slug: data.slug,
         title: data.revision.title,
-        additional_markdown: data.revision.content_markdown ?? '',
+        description_markdown: sections?.[1].trim() ?? '',
+        example_markdown: sections?.[2].trim() ?? '',
+        additional_markdown: sections ? (sections[3]?.trim() ?? '') : markdown,
       });
-      setMessage('The current article was copied into Additional Markdown. Move its description and example into the fields above it.');
+      if (!sections) {
+        setMessage('The current article was copied into Additional Markdown. Move its description and example into the fields above it.');
+      }
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -119,11 +125,18 @@ export default function ContributorDrafts({ userId }) {
       setMessage('Private draft saved.');
 
       if (submit) {
+        const action = isAdministrator ? 'publish_administrator_draft' : 'submit_contributor_draft';
         const { data: submitted, error: submitError } = await supabase
-          .rpc('submit_contributor_draft', { p_id: saved.id }).single();
+          .rpc(action, { p_id: saved.id }).single();
         if (submitError) throw submitError;
         keepDraft(submitted);
-        setMessage('Submitted for review.');
+        if (isAdministrator) {
+          setArticles((current) => [
+            ...current.filter((article) => article.slug !== submitted.slug),
+            { slug: submitted.slug, revision: { title: submitted.title } },
+          ].sort((left, right) => left.slug.localeCompare(right.slug)));
+        }
+        setMessage(isAdministrator ? 'Article published.' : 'Submitted for review.');
       }
     } catch (requestError) {
       setError(requestError.message);
@@ -154,7 +167,7 @@ export default function ContributorDrafts({ userId }) {
           <option value="">Choose an article</option>
           {articles.map(({ slug, revision }) => <option key={slug} value={slug}>{revision.title}</option>)}
         </select>{' '}
-        <button type="button" disabled={busy || !articleSlug} onClick={startEdit}>Propose an edit</button>
+        <button type="button" disabled={busy || !articleSlug} onClick={startEdit}>{isAdministrator ? 'Edit article' : 'Propose an edit'}</button>
       </p>
       {articleLoadError && <p role="alert">Could not load published articles: {articleLoadError}</p>}
 
@@ -218,8 +231,8 @@ export default function ContributorDrafts({ userId }) {
                 <button type="button" disabled={!linkSlug} onClick={insertArticleLink}>Insert link into additional Markdown</button>
               </p>
               <button type="submit" value="save">Save private draft</button>{' '}
-              <button type="submit" value="submit" disabled={!canSubmit}>Submit for review</button>
-              {!canSubmit && <p>Add a title, slug, description, and example to submit.</p>}
+              <button type="submit" value="submit" disabled={!canSubmit}>{isAdministrator ? 'Publish article' : 'Submit for review'}</button>
+              {!canSubmit && <p>Add a title, slug, description, and example to {isAdministrator ? 'publish' : 'submit'}.</p>}
             </fieldset>
           </form>
           {message && <p role="status">{message}</p>}
