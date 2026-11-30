@@ -97,3 +97,89 @@ The migration expects `public.articles.slug` and `public.articles.published_revi
 5. Submit the edit and confirm the signed-out article still shows its current published content. A second contributor should see only their own drafts and proposals.
 
 Both submission types are staged for the next milestone. The published article pointer and approved revisions are untouched. The publishing workflow will need to check the staged slug or base revision again when approving and assemble the description, example, and additional Markdown in preview order.
+
+## Review and publish revisions
+
+Run this read-only SQL in the Supabase SQL Editor before applying the
+[review migration](supabase/migrations/20261130020000_revision_review.sql).
+The browser code in Git establishes the public relationship and Markdown fields.
+The remaining write requirements depend on the dashboard-managed tables.
+
+```sql
+select table_name, column_name, data_type, udt_name, is_nullable, column_default, is_identity
+from information_schema.columns
+where table_schema = 'public'
+  and table_name in ('articles', 'article_revisions')
+order by table_name, ordinal_position;
+
+select conrelid::regclass as relation, conname, pg_get_constraintdef(oid) as definition
+from pg_constraint
+where conrelid in ('public.articles'::regclass, 'public.article_revisions'::regclass)
+order by 1, 2;
+
+select tablename, indexname, indexdef
+from pg_indexes
+where schemaname = 'public' and tablename in ('articles', 'article_revisions');
+
+select tablename, policyname, roles, cmd, qual, with_check
+from pg_policies
+where schemaname = 'public' and tablename in ('articles', 'article_revisions');
+
+select t.tgrelid::regclass as relation, pg_get_triggerdef(t.oid) as trigger,
+       pg_get_functiondef(t.tgfoid) as trigger_function
+from pg_trigger t
+where not t.tgisinternal
+  and t.tgrelid in ('public.articles'::regclass, 'public.article_revisions'::regclass);
+
+select p.oid::regprocedure as routine, pg_get_functiondef(p.oid) as definition
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.prokind = 'f' and p.prosecdef
+  and (has_function_privilege('authenticated', p.oid, 'execute')
+       or has_function_privilege('anon', p.oid, 'execute'))
+  and pg_get_functiondef(p.oid) ~* 'articles|article_revisions';
+```
+
+The migration expects the following from the live schema:
+
+- Both tables have generated `id` keys. Articles have a unique `slug`, a
+  nullable `published_revision_id`, and a `published_at` timestamp. Inserting
+  only the slug must be allowed before the first revision exists.
+- Revisions accept `article_id`, `author_id` (the contributor's profile ID),
+  `title`, and `content_markdown`. Extra required fields need defaults or
+  explicit values in the migration. Public RLS must show the newly pointed-to
+  revision and keep staging data private. Any status-based RLS requirements
+  need to be accounted for before applying.
+- Existing triggers must preserve `published_at` when updating the pointer.
+  Audit any earlier privileged publishing RPCs for independent write access.
+
+If these assumptions differ from the SQL Editor output, adapt the migration to
+the live schema before applying. Apply the full review migration after the
+contributor applications and draft migrations.
+
+### Verify review and publication
+
+1. As a contributor, save a private draft and submit a different new article.
+   A second contributor can open and read the submission in **Submitted revisions**.
+   The private draft stays out of that queue. Viewers and signed-out visitors
+   have no review queue.
+2. In an administrator session, open the new article in the queue and select
+   **Approve and publish**. Open the article signed out and confirm the
+   description, example, and wiki links render.
+3. Submit two edits based on that article's current approved revision. Verify
+   the signed-out article shows the original text while they are pending.
+   Approve one edit, then try approving the other. The second approval should
+   be rejected as stale. Decline it and confirm the author sees that decision
+   after reloading. The original revision should still exist, and the article's
+   original `published_at` should be unchanged.
+
+### Public launch
+
+Publish the 5–10 articles selected for launch through the contributor and
+administrator workflow. Configure the static host to run `npm ci` followed
+by `npm run build` and serve `dist`. Set `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_PUBLISHABLE_KEY` in the host's build environment. Set the
+public site's origin in Supabase Auth's Site URL and allowed redirect URLs
+before testing signup and email confirmation. On the public URL, verify
+signed-out article browsing, an internal wiki link, signup/login, and the
+review workflow with test accounts.
