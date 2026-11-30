@@ -183,3 +183,18 @@ public site's origin in Supabase Auth's Site URL and allowed redirect URLs
 before testing signup and email confirmation. On the public URL, verify
 signed-out article browsing, an internal wiki link, signup/login, and the
 review workflow with test accounts.
+
+#### Launch article sources
+
+The [article source folder](content/articles) contains the seven supplied Markdown
+articles. Together with the existing Logistic Regression article, they make an
+eight-article launch set. Retain the `logistic-regression` slug because several
+articles link to it.
+
+For each file, start a new draft as a contributor. Use the filename without
+`.md` as its slug and the first heading as its title. Paste the text under
+**Description** and **Example** into their respective fields, omitting those
+headings since the editor adds them. Paste the remaining sections, with their
+headings and links, into **Additional Markdown**. Check the preview and submit.
+After an administrator approves all seven, open the articles signed out and
+follow their related links.
