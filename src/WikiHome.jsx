@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
-import Markdown from 'react-markdown';
+import WikiMarkdown from './WikiMarkdown';
 import { supabase } from './supabaseClient';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
 
 const slug = new URLSearchParams(window.location.search).get('article');
 
@@ -39,9 +37,9 @@ export default function WikiHome() {
           <article className="article-page">
             <h1>{article.revision.title}</h1>
             <div className="prose">
-              <Markdown skipHtml remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+              <WikiMarkdown>
                 {article.revision.content_markdown}
-              </Markdown>
+              </WikiMarkdown>
             </div>
           </article>
         )}

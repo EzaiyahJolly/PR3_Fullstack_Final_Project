@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
-import Markdown from 'react-markdown';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
+import WikiMarkdown from './WikiMarkdown';
 import { supabase } from './supabaseClient';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
@@ -61,9 +59,9 @@ export default function ArticleHistory({ slug }) {
                 </time>
                 {revision.is_current && ' · Current version'}
               </summary>
-              <Markdown skipHtml remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+              <WikiMarkdown>
                 {revision.content_markdown}
-              </Markdown>
+              </WikiMarkdown>
             </details>
           </li>
         ))}
