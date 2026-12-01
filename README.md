@@ -68,3 +68,15 @@ If the dashboard uses a different role name or its enum or check constraint lack
 4. Back in the viewer session, select **Refresh applications**. Confirm **Declined** and **Role: viewer**, then submit again.
 5. In the administrator session, refresh and approve the new application. Confirm it leaves the pending list.
 6. In the viewer session, refresh again. Confirm **Approved**, **Role: contributor**, and that the application form is hidden.
+
+### Share the demo from StackBlitz
+
+Import this repository from GitHub in StackBlitz and share the project URL.
+Fresh imports use the browser-safe demo project settings in
+`src/supabasePublicConfig.js`, so opening the shared URL requires no environment
+file. To use a different Supabase project for development or hosting, set both
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` and restart or rebuild.
+Use the client publishable key (or legacy anon key) for browser builds.
+
+Open the URL in a signed-out browser session and verify the published article
+list before submitting it.
