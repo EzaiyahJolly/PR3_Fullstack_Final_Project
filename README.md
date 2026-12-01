@@ -80,3 +80,16 @@ Use the client publishable key (or legacy anon key) for browser builds.
 
 Open the URL in a signed-out browser session and verify the published article
 list before submitting it.
+
+### Contributor access for demo signups
+
+Apply [the contributor signup migration](supabase/migrations/20261130060000_contributor_signup.sql)
+through the Supabase SQL Editor after the contributor applications and drafts
+migrations. It uses the existing signup profile trigger and promotes new viewer
+profiles to contributor. Current accounts keep their roles, and publishing
+still requires an administrator.
+
+For a submission check, open the shared StackBlitz link in an incognito browser.
+Sign up with a fresh email, complete email confirmation if prompted, then sign
+in. **Markdown editor** should appear in the header. Save an incomplete draft
+and reload to verify it is still available to that account.
