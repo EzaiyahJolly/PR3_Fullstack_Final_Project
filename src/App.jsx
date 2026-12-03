@@ -27,11 +27,11 @@ function Header({ profile, signedIn, checkingSession, signingOut, openAuth, sign
         <nav className="site-nav" aria-label="Main navigation">
           <a href="./" aria-current={!Object.hasOwn(pages, page) ? 'page' : undefined}>Articles</a>
           {['viewer', 'contributor'].includes(profile?.role) && <a href="?page=account" aria-current={page === 'account' ? 'page' : undefined}>Contributor access</a>}
+          {['contributor', 'administrator'].includes(profile?.role) && (
+            <a href="?page=editor" aria-current={page === 'editor' ? 'page' : undefined}>Markdown editor</a>
+          )}
           {profile?.role === 'contributor' && (
-            <>
-              <a href="?page=editor" aria-current={page === 'editor' ? 'page' : undefined}>Markdown editor</a>
-              <a href="?page=reviews" aria-current={page === 'reviews' ? 'page' : undefined}>Review queue</a>
-            </>
+            <a href="?page=reviews" aria-current={page === 'reviews' ? 'page' : undefined}>Review queue</a>
           )}
           {profile?.role === 'administrator' && <a href="?page=admin" aria-current={page === 'admin' ? 'page' : undefined}>Admin hub</a>}
         </nav>
@@ -126,8 +126,8 @@ export default function App() {
         <ContributorApplications userId={userId} role={profile.role} onRefreshProfile={refreshProfile} />
       </div>
     );
-  } else if (page === 'editor' && profile?.role === 'contributor') {
-    workspace = <ContributorDrafts userId={userId} />;
+  } else if (page === 'editor' && ['contributor', 'administrator'].includes(profile?.role)) {
+    workspace = <ContributorDrafts userId={userId} isAdministrator={profile.role === 'administrator'} />;
   } else if (page === 'reviews' && profile?.role === 'contributor') {
     workspace = <div className="hub-grid"><RevisionReview onPublished={published} /></div>;
   } else if (page === 'account' && profile && profile.role !== 'administrator') {

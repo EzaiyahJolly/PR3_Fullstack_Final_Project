@@ -68,3 +68,14 @@ If the dashboard uses a different role name or its enum or check constraint lack
 4. Back in the viewer session, select **Refresh applications**. Confirm **Declined** and **Role: viewer**, then submit again.
 5. In the administrator session, refresh and approve the new application. Confirm it leaves the pending list.
 6. In the viewer session, refresh again. Confirm **Approved**, **Role: contributor**, and that the application form is hidden.
+
+### Administrator editing
+
+Apply the [admin editor migration](supabase/migrations/20261130050000_admin_editor_access.sql) after the contributor draft and
+revision review migrations. This upgrade is for the workflow with both queues
+in the Admin hub.
+
+Sign in as an administrator and open **Markdown editor**. Use **New article**
+or choose a published article and select **Edit article**. Save privately to
+reopen the draft later, or select **Publish article** to publish it directly.
+Check the result signed out. Contributors still submit their drafts for review.
